@@ -1,8 +1,6 @@
 # MAPF NCO
 
-CSE 660 Project
-
-Multi-agent path finding (MAPF) asks for collision-free paths for many agents on a shared map. Optimal solvers such as Conflict-Based Search (CBS) are slow, and fast ones such as Prioritized Planning (PP) lose quality. This project learns small, interpretable guidance for these planners: edge costs, side-of-obstacle preferences and conflict-avoidance tables, trained with black-box differentiation or sequential imitation, so that PP's plans get closer to the optimum and CBS searches less while staying optimal.
+Part of a CSE 660 project: learned guidance (edge costs, side-of-obstacle preferences, conflict-avoidance tables) that brings Prioritized Planning closer to optimal and makes CBS search less on MAPF grids.
 
 ## Installation
 

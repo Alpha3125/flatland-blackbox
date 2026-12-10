@@ -50,8 +50,9 @@ exp_2 makes the next sweep exp_2 again), and each experiment to
                                      test/ and test_n<M>/ (comparison plots)
 
 When it finishes, it prints an scp command that copies the sweep folder to your PC
-(``scp_dest`` in the config, default C:\\Users\\Alpha\\Downloads\\; the user and
-address are detected, or set ``scp_user`` / ``scp_host``; ``scp_dest`` null turns it off).
+(``scp_dest`` in the config, default C:\\Users\\Alpha\\Downloads\\; the server is
+``scp_host``, default 10.10.0.176; the user is detected or set by ``scp_user``; ``scp_dest``
+null turns it off).
 """
 
 from __future__ import annotations
@@ -260,6 +261,9 @@ def run_sweep(cfg, n, grid_values, test_count=None, second_n=None, second_count=
     return root, rows
 
 
+SERVER = "10.10.0.176"  # the server the PC connects to with ssh / scp
+
+
 def _server_address():
     """This machine's address as seen from the PC: the one the SSH session came in on
     (SSH_CONNECTION), else the address of the default network interface."""
@@ -285,7 +289,7 @@ def scp_command(cfg, path):
     if not dest or os.name == "nt":
         return None
     user = cfg.get("scp_user") or getpass.getuser()
-    host = cfg.get("scp_host") or _server_address()
+    host = cfg.get("scp_host", SERVER) or _server_address()
     if ":" in host:  # IPv6
         host = f"[{host}]"
     src = os.path.abspath(path).replace(os.sep, "/")

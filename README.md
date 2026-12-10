@@ -207,9 +207,8 @@ for example:
 scp -r girija@10.10.0.176:/home/girija/flatland-blackbox/outputs/sweeps/exp_1 C:\Users\Alpha\Downloads\
 ```
 
-Paste it into a terminal on the PC and enter your password. The user name and the server address are detected:
-the address is the one your SSH session came in on, or else the server's main network address. To set them
-yourself, use `scp_user` and `scp_host` in `configs/paper.json`. The destination is `scp_dest` (default
+Paste it into a terminal on the PC and enter your password. The server is `10.10.0.176` (`scp_host` in
+`configs/paper.json`); the user name is detected, or set `scp_user`. The destination is `scp_dest` (default
 `C:\Users\Alpha\Downloads\`). Set it to `null` to turn the command off. No command is printed when the sweep runs
 on Windows itself.
 

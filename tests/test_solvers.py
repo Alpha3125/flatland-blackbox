@@ -123,7 +123,7 @@ def test_scp_command(monkeypatch):
     monkeypatch.setattr(sw.os, "name", "posix")
     monkeypatch.setattr(sw.os, "environ", {"SSH_CONNECTION": "10.10.0.5 51000 10.10.0.176 22",
                                            "USER": "girija", "LOGNAME": "girija"})
-    cmd = sw.scp_command({}, "/home/girija/flatland-blackbox/outputs/sweeps/exp_1")
+    cmd = sw.scp_command({"scp_host": None}, "/home/girija/flatland-blackbox/outputs/sweeps/exp_1")
     assert cmd == ("scp -r girija@10.10.0.176:/home/girija/flatland-blackbox/outputs/sweeps/exp_1 "
                    r"C:\Users\Alpha\Downloads" "\\")
     cfg = {"scp_user": "u", "scp_host": "server", "scp_dest": "D:\\x\\"}
@@ -141,3 +141,11 @@ def test_wsl_path_translation(monkeypatch):
     assert e.to_wsl_path(r"C:\Users\A\repo\data\x.map") == "/mnt/c/Users/A/repo/data/x.map"
     assert e.to_wsl_path(r"\\wsl$\Ubuntu\home\me\eecbs") == "/home/me/eecbs"
     assert e.uses_wsl("wsl:/home/me/eecbs")
+
+
+def test_scp_command_defaults_to_the_server(monkeypatch):
+    import mapf_nco.sweep as sw
+
+    monkeypatch.setattr(sw.os, "name", "posix")
+    monkeypatch.setattr(sw.os, "environ", {"USER": "girija", "LOGNAME": "girija"})
+    assert sw.scp_command({"scp_user": "girija"}, "/a/b").startswith("scp -r girija@10.10.0.176:/a/b ")

@@ -57,5 +57,5 @@
 
   "scp_dest": "C:\\Users\\Alpha\\Downloads\\",
   "scp_user": null,
-  "scp_host": null
+  "scp_host": "10.10.0.176"
 }

@@ -2,6 +2,8 @@
 
 CSE 660 Project
 
+Multi-agent path finding (MAPF) asks for collision-free paths for many agents on a shared map. Optimal solvers such as Conflict-Based Search (CBS) are slow, and fast ones such as Prioritized Planning (PP) lose quality. This project learns small, interpretable guidance for these planners: edge costs, side-of-obstacle preferences and conflict-avoidance tables, trained with black-box differentiation or sequential imitation, so that PP's plans get closer to the optimum and CBS searches less while staying optimal.
+
 ## Installation
 
 ```bash
@@ -118,15 +120,12 @@ python main.py          # settings from configs/paper.json
   4) Change number of agents
   5) Sweep (all kinds of runs): generate + queue of experiments + tests
   6) Clear outputs (models, plots, results; generated data is kept)
-  7) Potentials for CBS (sweep): learn on PP delay, test CBS with them as tie-breaker
-  8) CBS collision framework (sweep): learn costs (Edge / Cell / Homotopy) or a
-     conflict-avoidance table (CAT, optimal CBS) so CBS resolves fewer conflicts
   0) Quit
 ```
 
 **New here? Choose 5 (Sweep).** It first asks what to run: (1) learned edge costs for PP / CBS (the paper's
-setup, every model and training method), (2) Potentials for CBS (option 7) or (3) the CBS collision framework
-with the learned conflict-avoidance table (option 8). Then it generates the scenarios if needed, trains every
+setup, every model and training method), (2) Potentials for CBS or (3) the CBS collision framework
+with the learned conflict-avoidance table. Then it generates the scenarios if needed, trains every
 setting you list and tests them, all in one go.
 
 1. **Generate** samples the training and test scenarios and pre-computes three plans for each:
@@ -297,7 +296,7 @@ outputs/random-32-32-20/n50/          every file starts with the name of its fol
         test_instance_000_animation.gif   with --animate
     test_n<M>/                      a sweep's second test set (same file names)
 outputs/sweeps/exp_<k>/            option 5 (sweep): sweep_summary.*, exp_01_<settings>/ ...
-outputs/cbs_collision/exp_<k>/     option 8: cbs_collision_summary.*, exp_01_<settings>/ ...
+outputs/cbs_collision/exp_<k>/     Sweep -> 3: cbs_collision_summary.*, exp_01_<settings>/ ...
 outputs/results/table1.md           from `main.py evaluate`
 ```
 
@@ -539,7 +538,7 @@ python main.py sweep --agents 20 --grid train_method=sequential seq_mode=gradien
 
 ## Crude homotopy model
 
-`model: homotopy` (option 2, sweepable in option 5, and in option 8) learns on which side agents pass each
+`model: homotopy` (option 2, sweepable in option 5, also in Sweep -> 3) learns on which side agents pass each
 obstacle. Every interior obstacle (a group of blocked cells that does not touch the map border) gets a ray from
 its top cell straight north to the border. A move across the ray eastwards or westwards gets that obstacle's
 east or west strength: w = 1 + F·θ, two learned numbers per obstacle (146 on random-32-32-20), all starting at 0
@@ -555,7 +554,7 @@ python main.py sweep --agents 20 --grid model=edge,homotopy
 ## Potentials for CBS
 
 The idea: learn edge costs that keep agents out of each other's way, cheaply with PP, and give them to CBS to
-break ties. CBS stays optimal, and fewer conflicts should mean a smaller search. Menu option 7, or
+break ties. CBS stays optimal, and fewer conflicts should mean a smaller search. Sweep (option 5) -> 2, or
 `python main.py pipeline --agents 25`.
 
 It runs as a sweep: one experiment per combination of the values given. Sweepable: `agents`, `models`
@@ -665,7 +664,7 @@ version solves.
 CBS's run time grows with the number of conflicts it has to resolve (one per search node it expands). This
 mode learns edge costs for **weighted CBS** (CBS that finds the plan with the smallest total learned cost) so
 that it resolves fewer conflicts, and shows what that does to its planning time and to the plan's real cost.
-Menu option 8, or `python main.py cbs_collision`.
+Sweep (option 5) -> 3, or `python main.py cbs_collision`.
 
 | | |
 |---|---|
@@ -746,8 +745,8 @@ mapf_nco/
   solver_cbs.py         Python CBS: fallback expert, CBS with learned costs (planner cbs), and
                         tie-breaking CBS (plain / conflict-avoidance table / learned costs)
   delay_search.py       potential / collision strengths found by direct search on PP's delay
-  pipeline.py           option 7: potentials for CBS, a sweep (search, PP and CBS tests, plots)
-  cbs_collision.py      option 8: CBS collision framework (learn costs so CBS resolves fewer
+  pipeline.py           Sweep -> 2: potentials for CBS, a sweep (search, PP and CBS tests, plots)
+  cbs_collision.py      Sweep -> 3: CBS collision framework (learn costs so CBS resolves fewer
                         conflicts), a sweep with its training, tests and plots
   planners.py           model (edge / potential / potential_edge / collision / cell / homotopy), training
                         method (blackbox / sequential) and planner (pp / cbs / both) settings, model ids

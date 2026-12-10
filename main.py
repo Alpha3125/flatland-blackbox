@@ -1,5 +1,4 @@
-"""MAPF NCO: replication of "Learned Representations Enhance Multi Agent Path
-Planning" (Captari & van Hoof, ICML 2025 PRAL workshop).
+"""MAPF NCO: learning to guide multi-agent path planners (Prioritized Planning and CBS).
 
 Run without arguments for the interactive menu:
 
@@ -9,10 +8,8 @@ Run without arguments for the interactive menu:
     2) Experiment  train the Edge / Potential / Potential+Edge / Collision / Cell / Homotopy model
        for PP, CBS or both
     3) Test  on the saved test scenarios, or on new random ones with any number of agents
-    7) Potentials for CBS  learn the potential / collision strengths on PP's delay, then
-       compare CBS with and without them as tie-breaker
-    8) CBS collision framework  learn costs (Edge / Cell / Homotopy) or a conflict-avoidance
-       table (CAT, optimal CBS) so that CBS resolves fewer conflicts
+    5) Sweep  everything in one go: learned edge costs for PP / CBS, Potentials for CBS, or the
+       CBS collision framework (learned costs or a learned conflict-avoidance table)
 
 Or use the commands directly:
 
@@ -406,10 +403,9 @@ def menu_sweep(cfg, n, info):
     print("    1) Learn edge costs for PP / CBS (the paper's setup): models edge / potential /")
     print("       potential_edge / collision / cell / homotopy, method blackbox or sequential")
     print("    2) Potentials for CBS: learn potential / collision strengths on PP's delay, then")
-    print("       test CBS with them as tie-breaker (same as option 7)")
+    print("       test CBS with them as tie-breaker")
     print("    3) CBS collision framework: learn costs (edge / cell / homotopy) or a learned")
     print("       conflict-avoidance table (cat, optimal CBS) so CBS resolves fewer conflicts")
-    print("       (same as option 8)")
     kind = ask("  Choose", 1, int, [1, 2, 3])
     if kind == 2:
         return menu_pipeline(cfg, n, info)
@@ -677,11 +673,8 @@ def interactive(config_path):
   4) Change number of agents
   5) Sweep (all kinds of runs): generate + queue of experiments + tests
   6) Clear outputs (models, plots, results; generated data is kept)
-  7) Potentials for CBS (sweep): learn on PP delay, test CBS with them as tie-breaker
-  8) CBS collision framework (sweep): learn costs (Edge / Cell / Homotopy) or a
-     conflict-avoidance table (CAT, optimal CBS) so CBS resolves fewer conflicts
   0) Quit""")
-        c = ask("Choose", None, int, [0, 1, 2, 3, 4, 5, 6, 7, 8])
+        c = ask("Choose", None, int, [0, 1, 2, 3, 4, 5, 6])
         try:
             if c == 0:
                 return
@@ -697,10 +690,6 @@ def interactive(config_path):
                 menu_sweep(cfg, n, info)
             elif c == 6:
                 menu_clear(cfg, n, info)
-            elif c == 7:
-                menu_pipeline(cfg, n, info)
-            elif c == 8:
-                menu_cbs_collision(cfg, n, info)
         except KeyboardInterrupt:
             print("\n  (interrupted, back to menu)")
         except Exception as e:  # keep the menu alive, show what went wrong

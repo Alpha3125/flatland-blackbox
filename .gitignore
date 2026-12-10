@@ -20,3 +20,6 @@ outputs/*
 
 # External solver checkout/build
 third_party/
+
+# local notes and files from assistants
+Claude outputs/

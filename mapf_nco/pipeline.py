@@ -1,4 +1,4 @@
-"""Potentials for CBS (menu option 7): a sweep of experiments, each of which learns edge
+"""Potentials for CBS (Sweep, option 5 -> 2): a sweep of experiments, each of which learns edge
 costs on PP's delay and then uses them to break CBS's ties.
 
 Every experiment (one per combination of the values given, like option 5):

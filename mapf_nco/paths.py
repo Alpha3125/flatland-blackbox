@@ -12,7 +12,7 @@
                                                        test_instance_000_comparison.png, ...
                                                        (replaced on every test)
         test_n<M>/                                     second test set of a sweep (same names)
-    outputs/sweeps/exp_<k>/                           sweeps, k = smallest free number
+    outputs/sweeps/run_<k>/                           sweeps, k = smallest free number
                                                        (one exp_XX_<settings>/ each)
 
 Models trained before this layout (checkpoints/<model>.pt) are still found and loaded.

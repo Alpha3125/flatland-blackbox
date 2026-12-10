@@ -138,3 +138,11 @@ def test_cat_runs_on_optimal_cbs_others_on_weighted_cbs():
     for kind, cls in (("cat", cc.CATCBS), ("edge", WeightedCBS), ("homotopy", WeightedCBS)):
         cc._init_worker(MAP_PATH, 1e-3, 10, kind)
         assert type(cc._W["cbs"]) is cls
+
+
+def test_cat_is_the_only_tie_break(grid):
+    """The learned table replaces the hand-made conflict-avoidance table: no CAT counts."""
+    from mapf_nco.cbs_collision import BASE, CATCBS
+
+    assert CATCBS(grid)._cbs.mode == "learned"
+    assert "CAT" not in BASE["cat"]

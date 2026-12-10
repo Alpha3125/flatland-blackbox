@@ -22,7 +22,7 @@ Every experiment (one per combination of the values given, like option 5):
 Sweepable (several values -> one experiment per combination): agents, models
 (potential / collision / both), seed, evals, time_limit, train, cbs_test.
 
-Everything goes to ``outputs/pipeline/exp_<k>/`` (k = the smallest free number):
+Everything goes to ``outputs/pipeline/run_<k>/`` (k = the smallest free number):
 
     pipeline_summary.md / .csv / .png      all experiments side by side
     pipeline_config.json                   the settings and the values swept

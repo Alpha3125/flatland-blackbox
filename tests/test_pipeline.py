@@ -231,7 +231,7 @@ def test_pipeline_sweep(grid, tmp_path):
     cfg = _pipeline_cfg(tmp_path)
     log = []
     root, rows = run_pipeline(cfg, {"agents": [8], "evals": [6, 8]}, workers=1, log=log.append)
-    assert root.endswith(os.path.join("pipeline", "exp_1")) and len(rows) == 2
+    assert root.endswith(os.path.join("pipeline", "run_1")) and len(rows) == 2
     names = set(os.listdir(root))
     assert {"pipeline_summary.md", "pipeline_summary.csv", "pipeline_summary.png",
             "pipeline_config.json", "exp_01_evals-6", "exp_02_evals-8"} <= names
@@ -269,7 +269,7 @@ def test_pipeline_sweep(grid, tmp_path):
     root2, rows2 = run_pipeline(dict(cfg, pipeline_plots=1),
                                 {"agents": [6], "models": ["collision"]}, workers=1,
                                 log=lambda *a: None)
-    assert root2.endswith("exp_2") and "potential_tb_solved" not in rows2[0]
+    assert root2.endswith("run_2") and "potential_tb_solved" not in rows2[0]
     tdir = os.path.join(root2, rows2[0]["folder"], grid.name, "n6", "test")
     assert os.path.exists(os.path.join(tdir, "test_instance_000_cbs.png"))
     assert not os.path.exists(os.path.join(tdir, "test_instance_001_comparison.png"))

@@ -189,8 +189,8 @@ Each experiment, on each map:
 - optionally (answer **y**; the default is no) also tests them on a second set of new random scenarios with a
   different agent count. That set is generated once and shared, so experiments are compared fairly.
 
-Results go to `outputs/sweeps/exp_1/`, `exp_2/`, …: each sweep takes the smallest free number, so after
-deleting `exp_2` the next sweep is `exp_2` again. The agent count and settings are in `sweep_summary.md`.
+Results go to `outputs/sweeps/run_1/`, `run_2/`, …: each sweep takes the smallest free number, so after
+deleting `run_2` the next sweep is `run_2` again. The agent count and settings are in `sweep_summary.md`.
 - **`sweep_summary.md` / `.csv`:** one row per experiment and map with its settings, map, agent count, best
   epochs, validation delay and both tests' delays. It's updated after every experiment, so a long sweep can be
   checked while it runs.
@@ -204,7 +204,7 @@ When the sweep finishes, the last line it prints is an `scp` command that copies
 for example:
 
 ```
-scp -r girija@10.10.0.176:/home/girija/flatland-blackbox/outputs/sweeps/exp_1 C:\Users\Alpha\Downloads\
+scp -r girija@10.10.0.176:/home/girija/flatland-blackbox/outputs/sweeps/run_1 C:\Users\Alpha\Downloads\
 ```
 
 Paste it into a terminal on the PC and enter your password. The server is `10.10.0.176` (`scp_host` in

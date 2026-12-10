@@ -123,8 +123,8 @@ def test_scp_command(monkeypatch):
     monkeypatch.setattr(sw.os, "name", "posix")
     monkeypatch.setattr(sw.os, "environ", {"SSH_CONNECTION": "10.10.0.5 51000 10.10.0.176 22",
                                            "USER": "girija", "LOGNAME": "girija"})
-    cmd = sw.scp_command({"scp_host": None}, "/home/girija/flatland-blackbox/outputs/sweeps/exp_1")
-    assert cmd == ("scp -r girija@10.10.0.176:/home/girija/flatland-blackbox/outputs/sweeps/exp_1 "
+    cmd = sw.scp_command({"scp_host": None}, "/home/girija/flatland-blackbox/outputs/sweeps/run_1")
+    assert cmd == ("scp -r girija@10.10.0.176:/home/girija/flatland-blackbox/outputs/sweeps/run_1 "
                    r"C:\Users\Alpha\Downloads" "\\")
     cfg = {"scp_user": "u", "scp_host": "server", "scp_dest": "D:\\x\\"}
     assert sw.scp_command(cfg, "/a/b") == "scp -r u@server:/a/b D:\\x\\"

@@ -38,8 +38,8 @@ A CBS model is skipped when the original CBS can't solve most validation
 scenarios in time (see mapf_nco.train.train); the tests then use the models that
 were trained, and sweep_summary.md lists the skipped ones.
 
-Everything goes to ``outputs/sweeps/exp_<k>/`` (k = the smallest free number, so deleting
-exp_2 makes the next sweep exp_2 again), and each experiment to
+Everything goes to ``outputs/sweeps/run_<k>/`` (k = the smallest free number, so deleting
+run_2 makes the next sweep run_2 again), and each experiment to
 ``exp_01_<the settings that vary>/`` inside it:
 
     sweep_summary.md / .csv          one row per experiment and map: settings, map,
@@ -88,17 +88,18 @@ def _val(v):
 
 
 def next_sweep_dir(base):
-    """``base/exp_<k>`` with k the smallest natural number not used yet (exp_1, exp_2, ...)."""
+    """``base/run_<k>`` with k the smallest natural number not used yet (run_1, run_2, ...);
+    each run holds its experiments exp_01_..., exp_02_..."""
     used = set()
     if os.path.isdir(base):
         for name in os.listdir(base):
-            m = re.fullmatch(r"exp_(\d+)", name)
+            m = re.fullmatch(r"run_(\d+)", name)
             if m:
                 used.add(int(m.group(1)))
     k = 1
     while k in used:
         k += 1
-    return os.path.join(base, f"exp_{k}")
+    return os.path.join(base, f"run_{k}")
 
 
 SCALINGS = ("count", "count_scale_2", "count_scale_4")

@@ -17,8 +17,8 @@
   north of it, i.e. which side agents pass each obstacle: w = 1 + F @ theta.
 * :class:`CATModel` (learned conflict-avoidance table): one learnable value per cell
   and exit (N / E / S / W / wait), i.e. per directed edge. Only the CBS collision
-  framework uses it, and only inside CBS's conflict-avoidance tie-break (fewest
-  conflicts first, then the lowest total table value), so plans stay optimal.
+  framework uses it, and only as optimal CBS's tie-break (lowest total table value
+  among equally short paths), so plans stay optimal.
 
 The Edge and potential models ignore the scenario (one cost vector for all);
 the collision model's costs depend on it. All return a tensor of shape (B, M),
@@ -152,8 +152,8 @@ class HomotopyModel(nn.Module):
 
 class CATModel(EdgeModel):
     """Learned conflict-avoidance table: one value per cell and exit (N / E / S / W /
-    wait) = per directed edge, starting at 1 (all equal: plain CAT). CBS uses it only
-    as a tie-break after the conflict count (TieBreakCBS mode learned+cat)."""
+    wait) = per directed edge, starting at 1 (all equal: plain CBS). CBS uses it only
+    as its tie-break among equally short paths (TieBreakCBS mode learned)."""
 
 
 def build_model(kind, grid, init=None):

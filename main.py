@@ -514,7 +514,7 @@ def menu_cbs_collision(cfg, n, info):
 
     cfg = dict(cfg)
     print("  CBS collision framework. Several values separated by commas: all tried.")
-    print("  (edge / cell / homotopy: CBS plans on the costs; cat: learned CAT, optimal CBS)")
+    print("  (edge / cell / homotopy: CBS plans on the costs; cat: learned CAT vs plain CBS, optimal)")
     if not _expert_available(cfg):
         return
     chosen = _ask_targets(cfg, n)

@@ -1,6 +1,6 @@
 # MAPF NCO
 
-Learned edge costs and conflict-avoidance tables that guide Prioritized Planning and CBS on MAPF grids, replicating and extending Captari & van Hoof (ICML 2025 workshop).
+CSE 660 Project
 
 ## Installation
 

@@ -55,6 +55,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
+from tqdm import tqdm
 
 from mapf_nco.grid import Grid
 from mapf_nco.metrics import edge_usage
@@ -222,13 +223,19 @@ def train_collision(cfg, n, kind="edge", workers=1, log=print):
                         **{f"val_{k}": x for k, x in v.items()}})
         log(f"  epoch  0  val: conflicts {v['conflicts']:7.1f}  CBS {1000 * v['seconds']:8.1f} ms"
             f"  delay {v['delay']:6.2f}  ({BASE[kind]})")
+        est = (2 * len(train_set) + len(val_set)) * v["seconds"] / max(1, workers)
+        log(f"  expect about {est / 60:.0f} min per epoch ({v['seconds']:.1f} s per CBS solve, "
+            f"{2 * len(train_set)} training solves + {len(val_set)} validation, {workers} worker(s))"
+            + ("; fewer agents, scenarios or a lower CBS time limit make it faster"
+               if est > 1800 else ""))
         best = (v["conflicts"], v["seconds"], 0)
         save_checkpoint(ckpt, model, kind, {}, n, grid, 0, v["delay"], cfg, planner="cbs")
         for epoch in range(1, epochs + 1):
             t0 = time.time()
             idx = rng.permutation(len(train_set))
             confl, secs, n_zero, n_fail = [], [], 0, 0
-            for k in range(0, len(idx), B):
+            for k in tqdm(range(0, len(idx), B), desc=f"epoch {epoch}", unit="batch",
+                          total=(len(idx) + B - 1) // B):
                 batch = [train_set[i] for i in idx[k:k + B]]
                 opt.zero_grad()
                 w = model(make_batch(batch))

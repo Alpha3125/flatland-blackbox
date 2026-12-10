@@ -1,33 +1,6 @@
 # MAPF NCO
 
-A replication of **"Learned Representations Enhance Multi Agent Path Planning"**
-(Marius Captari and Herke van Hoof, ICML 2025 Workshop on Programmatic Representations for Agent Learning).
-
-A cost is learned for every edge of the MAPF grid (the paper's Edge model). Prioritized Planning (PP) plans on
-those costs, and the costs are trained so that PP's plans match expert plans from EECBS. PP is not
-differentiable, so gradients come from black-box differentiation (Pogančić et al., 2019): one extra PP call on
-perturbed costs per scenario. The paper also has a GNN variant; it is not included here. As an extension, the
-costs can also come from a **potential model (PotP)**: a few learned strengths on map features, such as moving
-towards obstructions or into single-lane passages.
-
-This repository started as a fork of [AI4REALNET/flatland-blackbox](https://github.com/AI4REALNET/flatland-blackbox),
-which applies the same idea to Flatland railway graphs. That Flatland-specific code (rail graphs, proxy nodes,
-city generators, flowtime) has been replaced by the grid MAPF setting the paper uses.
-
-## How the code maps to the paper
-
-| Paper | Code |
-|---|---|
-| §3.1 grid graph, wait self-loops, directed edges | `mapf_nco/grid.py` |
-| §3.1 edge-usage vector *y* (Eq. 1) | `mapf_nco/metrics.py` → `edge_usage` |
-| §3.1/3.3 PP: space-time A\*, reservation table, learned costs for *g*, unit costs for timing, true-distance heuristic recomputed under the learned weights | `mapf_nco/solver_pp.py` |
-| §3.2 MSE loss on directed usage (Eq. 4), perturbation (Eq. 5), surrogate gradient (Eq. 6) | `mapf_nco/blackbox.py` |
-| §3.3 / §4 Edge model: one learned cost per directed edge, shared by all scenarios (the paper's GNN variant is not included) | `mapf_nco/models.py` |
-| Algorithm 1, Adam (lr 5e-4), λ = 1.0, validation-delay checkpointing | `mapf_nco/train.py` |
-| §4 EECBS experts (suboptimality 1.0 for 50 agents, 1.05 for 75/100) | `mapf_nco/solver_eecbs.py`, `mapf_nco/experts.py` |
-| §4 priority order: ascending true distance, otherwise one fixed random permutation | `mapf_nco/scenarios.py` → `assign_priority_order` |
-| §4 random-32-32-20 map, 500 train scenarios (20 % for validation), 25 test scenarios (default here: 100, for steadier averages; enter 25 to match the paper exactly) | `configs/paper.json` |
-| Table 1: average delay and optimality gap relative to EECBS | `mapf_nco/evaluate.py` |
+Learned edge costs and conflict-avoidance tables that guide Prioritized Planning and CBS on MAPF grids, replicating and extending Captari & van Hoof (ICML 2025 workshop).
 
 ## Installation
 
@@ -98,6 +71,37 @@ Then build with `-DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake
 If you don't have EECBS, `--expert cbs` uses a pure-Python optimal CBS. It is only practical for about
 20 agents or fewer, so use it for testing, not for the paper's 50–100-agent experiments.
 
+## About the project
+
+A replication of **"Learned Representations Enhance Multi Agent Path Planning"**
+(Marius Captari and Herke van Hoof, ICML 2025 Workshop on Programmatic Representations for Agent Learning).
+
+A cost is learned for every edge of the MAPF grid (the paper's Edge model). Prioritized Planning (PP) plans on
+those costs, and the costs are trained so that PP's plans match expert plans from EECBS. PP is not
+differentiable, so gradients come from black-box differentiation (Pogančić et al., 2019): one extra PP call on
+perturbed costs per scenario. The paper also has a GNN variant; it is not included here. As an extension, the
+costs can also come from a **potential model (PotP)**: a few learned strengths on map features, such as moving
+towards obstructions or into single-lane passages.
+
+This repository started as a fork of [AI4REALNET/flatland-blackbox](https://github.com/AI4REALNET/flatland-blackbox),
+which applies the same idea to Flatland railway graphs. That Flatland-specific code (rail graphs, proxy nodes,
+city generators, flowtime) has been replaced by the grid MAPF setting the paper uses.
+
+### How the code maps to the paper
+
+| Paper | Code |
+|---|---|
+| §3.1 grid graph, wait self-loops, directed edges | `mapf_nco/grid.py` |
+| §3.1 edge-usage vector *y* (Eq. 1) | `mapf_nco/metrics.py` → `edge_usage` |
+| §3.1/3.3 PP: space-time A\*, reservation table, learned costs for *g*, unit costs for timing, true-distance heuristic recomputed under the learned weights | `mapf_nco/solver_pp.py` |
+| §3.2 MSE loss on directed usage (Eq. 4), perturbation (Eq. 5), surrogate gradient (Eq. 6) | `mapf_nco/blackbox.py` |
+| §3.3 / §4 Edge model: one learned cost per directed edge, shared by all scenarios (the paper's GNN variant is not included) | `mapf_nco/models.py` |
+| Algorithm 1, Adam (lr 5e-4), λ = 1.0, validation-delay checkpointing | `mapf_nco/train.py` |
+| §4 EECBS experts (suboptimality 1.0 for 50 agents, 1.05 for 75/100) | `mapf_nco/solver_eecbs.py`, `mapf_nco/experts.py` |
+| §4 priority order: ascending true distance, otherwise one fixed random permutation | `mapf_nco/scenarios.py` → `assign_priority_order` |
+| §4 random-32-32-20 map, 500 train scenarios (20 % for validation), 25 test scenarios (default here: 100, for steadier averages; enter 25 to match the paper exactly) | `configs/paper.json` |
+| Table 1: average delay and optimality gap relative to EECBS | `mapf_nco/evaluate.py` |
+
 ## Using it: the interactive menu
 
 ```powershell
@@ -105,16 +109,25 @@ python main.py          # settings from configs/paper.json
 ```
 
 ```
+  New here? Choose 5 (Sweep): pick what to run; it generates, trains and tests in one go.
+
   1) Generate scenarios + EECBS, CBS and PP plans
-  2) Experiment: train a model (Edge / Potential / Potential+Edge / Collision; choose settings)
+  2) Experiment: train a model (Edge / Potential / Potential+Edge / Collision / Cell /
+     Homotopy; choose settings)
   3) Test: saved test scenarios, or new random scenarios (comparison plots)
   4) Change number of agents
-  5) Sweep: generate + queue of experiments + tests
+  5) Sweep (all kinds of runs): generate + queue of experiments + tests
   6) Clear outputs (models, plots, results; generated data is kept)
   7) Potentials for CBS (sweep): learn on PP delay, test CBS with them as tie-breaker
-  8) CBS collision framework (sweep): learn costs so CBS resolves fewer conflicts
+  8) CBS collision framework (sweep): learn costs (Edge / Cell / Homotopy) or a
+     conflict-avoidance table (CAT, optimal CBS) so CBS resolves fewer conflicts
   0) Quit
 ```
+
+**New here? Choose 5 (Sweep).** It first asks what to run: (1) learned edge costs for PP / CBS (the paper's
+setup, every model and training method), (2) Potentials for CBS (option 7) or (3) the CBS collision framework
+with the learned conflict-avoidance table (option 8). Then it generates the scenarios if needed, trains every
+setting you list and tests them, all in one go.
 
 1. **Generate** samples the training and test scenarios and pre-computes three plans for each:
    - **EECBS:** the expert plan the models learn from.
@@ -127,7 +140,7 @@ python main.py          # settings from configs/paper.json
    objective, loss, w_min, validation fraction and seed), trains the model(s) and opens the loss graph. It
    doesn't test.
    - **Model** sets how the edge costs are learned: `edge` (the paper, the default), `potential`,
-     `potential_edge`, or `collision`. See [Potential-based edge costs](#potential-based-edge-costs-potp)
+     `potential_edge`, `collision`, `cell` or `homotopy`; **method** is `blackbox` (the paper) or `sequential`. See [Potential-based edge costs](#potential-based-edge-costs-potp)
      and [Collision-based edge costs](#collision-based-edge-costs).
    - **Planner** picks the downstream algorithm the costs are learned for: `pp` (the paper), `cbs`, or `both`
      (the default), a separate model for each. See [CBS as the downstream planner](#cbs-as-the-downstream-planner).
@@ -723,7 +736,7 @@ the paper's.
 
 ```
 main.py                 interactive menu, or commands: generate | experiment | test | sweep | pipeline |
-                        evaluate | clean
+                        cbs_collision | evaluate | clean
 configs/paper.json      all settings (paper defaults)
 mapf_nco/
   grid.py               MovingAI map -> grid graph with directed edges and self-loops
@@ -736,12 +749,15 @@ mapf_nco/
   pipeline.py           option 7: potentials for CBS, a sweep (search, PP and CBS tests, plots)
   cbs_collision.py      option 8: CBS collision framework (learn costs so CBS resolves fewer
                         conflicts), a sweep with its training, tests and plots
-  planners.py           model (edge / potential / potential_edge) and planner (pp / cbs / both) settings, model ids
+  planners.py           model (edge / potential / potential_edge / collision / cell / homotopy), training
+                        method (blackbox / sequential) and planner (pp / cbs / both) settings, model ids
   potential.py          map features of the potential model (obstructions, single-lane passages, lanes)
   hotspots.py           where collisions were avoided: waits, close calls, naive collisions
   collision.py          per-scenario features of the collision model (from the hotspots)
   blackbox.py           black-box gradient through PP
-  models.py             the Edge, potential and collision models
+  models.py             the Edge, potential, collision, cell, homotopy and CAT-table models
+  homotopy.py           crude homotopy: interior obstacles, north rays, crossing features
+  sequential.py         sequential (Gelato-style) training: gradient and blockade modes
   compare.py / viz.py    test helpers, pictures, animations, training curves
   sweep.py              option 5: queue of experiments, shared second test set, summary
   paths.py / tb.py       output folder layout, TensorBoard logging

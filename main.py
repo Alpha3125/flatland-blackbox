@@ -401,6 +401,24 @@ def _ask_targets(cfg, n):
 
 
 def menu_sweep(cfg, n, info):
+    """Option 5, the one entry point: pick the kind of run, then its settings."""
+    print("  What to run:")
+    print("    1) Learn edge costs for PP / CBS (the paper's setup): models edge / potential /")
+    print("       potential_edge / collision / cell / homotopy, method blackbox or sequential")
+    print("    2) Potentials for CBS: learn potential / collision strengths on PP's delay, then")
+    print("       test CBS with them as tie-breaker (same as option 7)")
+    print("    3) CBS collision framework: learn costs (edge / cell / homotopy) or a learned")
+    print("       conflict-avoidance table (cat, optimal CBS) so CBS resolves fewer conflicts")
+    print("       (same as option 8)")
+    kind = ask("  Choose", 1, int, [1, 2, 3])
+    if kind == 2:
+        return menu_pipeline(cfg, n, info)
+    if kind == 3:
+        return menu_cbs_collision(cfg, n, info)
+    return _menu_paper_sweep(cfg, n, info)
+
+
+def _menu_paper_sweep(cfg, n, info):
     from mapf_nco.sweep import expand_grid, run_sweep, second_agent_count
 
     cfg = dict(cfg)
@@ -650,12 +668,14 @@ def interactive(config_path):
     while True:
         info = status(cfg, n)
         print("""
+  New here? Choose 5 (Sweep): pick what to run; it generates, trains and tests in one go.
+
   1) Generate scenarios + EECBS, CBS and PP plans
   2) Experiment: train a model (Edge / Potential / Potential+Edge / Collision / Cell /
      Homotopy; choose settings)
   3) Test: saved test scenarios, or new random scenarios (comparison plots)
   4) Change number of agents
-  5) Sweep: generate + queue of experiments + tests
+  5) Sweep (all kinds of runs): generate + queue of experiments + tests
   6) Clear outputs (models, plots, results; generated data is kept)
   7) Potentials for CBS (sweep): learn on PP delay, test CBS with them as tie-breaker
   8) CBS collision framework (sweep): learn costs (Edge / Cell / Homotopy) or a

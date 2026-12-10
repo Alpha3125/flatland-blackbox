@@ -62,13 +62,34 @@ def default_workers():
 
 
 # --------------------------------------------------------- interactive menu
+def _pick(raw, options):
+    """A choice typed as its number (1, 2, ...) or its name; None if invalid."""
+    if raw.isdigit() and 1 <= int(raw) <= len(options):
+        return options[int(raw) - 1]
+    return raw if raw in options else None
+
+
+def _show(options):
+    print("    " + "   ".join(f"{i}) {o}" for i, o in enumerate(options, 1)))
+
+
 def ask(prompt, default=None, cast=str, choices=None):
-    """Ask until a valid answer is given. Empty input returns the default."""
-    suffix = f" [{default}]" if default is not None else ""
+    """Ask until a valid answer is given. Empty input returns the default. Named
+    choices are listed with numbers and can be picked by number or name."""
+    named = choices is not None and all(isinstance(c, str) for c in choices)
+    if named:
+        _show(choices)
+    suffix = f" [def: {default}]" if default is not None else ""
     while True:
         raw = input(f"{prompt}{suffix}: ").strip()
         if not raw and default is not None:
             return default
+        if named:
+            val = _pick(raw, choices)
+            if val is None:
+                print(f"  choose a number 1-{len(choices)}")
+                continue
+            return val
         try:
             val = cast(raw)
         except ValueError:
@@ -179,19 +200,15 @@ def ask_hyperparameters(cfg):
     """Every training setting, with the config values as defaults."""
     cfg = dict(cfg)
     print("  Training  [Enter keeps the default]")
-    print("    models: edge, potential, potential_edge, collision, cell, homotopy (see README)")
     cfg["model"] = ask("    model", cfg.get("model", "edge"), str,
                        ["edge", "potential", "potential_edge", "collision", "cell", "homotopy"])
-    print("    methods: blackbox (the paper) or sequential (Gelato-style)")
     cfg["train_method"] = ask("    training method", cfg.get("train_method", "blackbox"), str,
                               ["blackbox", "sequential"])
     if cfg["train_method"] == "sequential":
-        print("    sequential modes: gradient or blockade")
         cfg["seq_mode"] = ask("    sequential mode", cfg.get("seq_mode", "gradient"), str,
                               ["gradient", "blockade"])
         if cfg["seq_mode"] == "gradient":
-            cfg["seq_update"] = ask("    update after every deviating state (state) or once per "
-                                    "batch (batch, parallel, faster)",
+            cfg["seq_update"] = ask("    update per",
                                     cfg.get("seq_update", "state"), str, ["state", "batch"])
         else:
             cfg["block_factor"] = ask("    blockade factor (deviating move cost x this)",
@@ -222,7 +239,6 @@ def ask_hyperparameters(cfg):
                           ("lanes", "alternating one-way rows/columns")):
             init[key] = ask(f"      {key:9s} ({text})", float(init.get(key, 0.0)), float)
         cfg["potential_init"] = init
-    print("    planners: pp, cbs (Python CBS: up to ~25 agents) or both")
     if cfg["train_method"] == "sequential":
         print("    planner: pp (the sequential method learns from PP's deviations)")
         cfg["planner"] = "pp"
@@ -236,8 +252,7 @@ def ask_hyperparameters(cfg):
     cfg["batch_size"] = ask("    batch size (scenarios per update)", cfg["batch_size"], int)
     cfg["lr"] = ask("    learning rate (Adam)", cfg["lr"], float)
     cfg["lam"] = ask("    lambda (perturbation strength, Eq. 5)", cfg["lam"], float)
-    cfg["objective"] = ask("    objective: usage (paper: match EECBS), makespan (minimise the "
-                           "latest arrival), usage+makespan", cfg.get("objective", "usage"), str,
+    cfg["objective"] = ask("    objective", cfg.get("objective", "usage"), str,
                            ["usage", "makespan", "usage+makespan"])
     if cfg["objective"] != "usage":
         cfg["makespan_tau"] = ask("    makespan smoothness tau (small = closer to the true max)",
@@ -246,7 +261,7 @@ def ask_hyperparameters(cfg):
         cfg["makespan_weight"] = ask("    weight of the makespan term",
                                      cfg.get("makespan_weight", 0.001), float)
     if cfg["objective"] != "makespan":
-        cfg["loss_reduction"] = ask("    usage loss: mean (paper, 1/M) or sum",
+        cfg["loss_reduction"] = ask("    usage loss",
                                     cfg["loss_reduction"], str, ["mean", "sum"])
     cfg["w_min"] = ask("    w_min (smallest allowed edge cost)", cfg["w_min"], float)
     cfg["val_fraction"] = ask("    validation fraction of the training scenarios",
@@ -318,14 +333,24 @@ def menu_test(cfg, n, info):
     open_file(test_file(test_dir(cfg, info["grid"].name, n), "summary.png"))
 
 
-def _ask_values(prompt, default, cast):
-    """Comma-separated values, e.g. '1e-4, 5e-4'."""
+def _ask_values(prompt, default, cast, options=None):
+    """One value or several separated by commas, e.g. '1e-4, 5e-4'. With ``options``,
+    they are listed with numbers and picked by number or name, e.g. '1,3'."""
+    if options:
+        _show(options)
     while True:
-        raw = input(f"{prompt} [{default}]: ").strip()
+        raw = input(f"{prompt} [def: {default}]: ").strip()
         if not raw:
             return [default]
+        parts = [v.strip() for v in raw.split(",") if v.strip()]
+        if options:
+            vals = [_pick(v, options) for v in parts]
+            if vals and None not in vals:
+                return vals
+            print(f"  choose numbers 1-{len(options)}, separated by commas")
+            continue
         try:
-            vals = [cast(v.strip()) for v in raw.split(",") if v.strip()]
+            vals = [cast(v) for v in parts]
             if vals:
                 return vals
         except ValueError:
@@ -340,10 +365,10 @@ def _ask_targets(cfg, n):
     from mapf_nco.sweep import ALL_MAPS, SCALINGS, sweep_targets
 
     default_maps = ", ".join(cfg.get("sweep_maps", ALL_MAPS))
-    maps = _ask_values(f"  maps ({', '.join(ALL_MAPS)})", default_maps, str)
+    maps = _ask_values("  maps", default_maps, str, list(ALL_MAPS))
     maps = [m.strip() for v in maps for m in v.split(",") if m.strip()]
-    scalings = _ask_values("  agent scaling (count / count_scale_2 / count_scale_4)",
-                           ", ".join(cfg.get("agent_scaling", ["count"])), str)
+    scalings = _ask_values("  agent scaling", ", ".join(cfg.get("agent_scaling", ["count"])),
+                           str, list(SCALINGS))
     scalings = [v.strip() for x in scalings for v in x.split(",") if v.strip()]
     if any(v not in SCALINGS for v in scalings):
         print("  agent scaling must be count, count_scale_2 or count_scale_4")
@@ -354,7 +379,7 @@ def _ask_targets(cfg, n):
         print(f"  {e}")
         return None
     print("  runs on: " + "; ".join(f"{t['grid'].name} with {t['agents']} agents" for t in targets))
-    cfg["positions"] = ask("  start/goal positions (randomized / fixed)",
+    cfg["positions"] = ask("  start/goal positions",
                            cfg.get("positions", "randomized"), str, POSITIONS)
     fixed = cfg["positions"] == "fixed"
     missing = [t for t in targets if not all(
@@ -396,23 +421,25 @@ def _menu_paper_sweep(cfg, n, info):
     maps, scalings, targets = chosen
     fixed = cfg["positions"] == "fixed"
     grid_values = {
-        "model": _ask_values("  model (edge / potential / potential_edge / collision / cell / "
-                             "homotopy)", cfg.get("model", "edge"), str),
-        "train_method": _ask_values("  training method (blackbox / sequential)",
-                                    cfg.get("train_method", "blackbox"), str),
-        "seq_update": _ask_values("  sequential update (state / batch)",
-                                  cfg.get("seq_update", "state"), str),
-        "seq_mode": _ask_values("  sequential mode (gradient / blockade)",
-                                cfg.get("seq_mode", "gradient"), str),
+        "model": _ask_values("  model", cfg.get("model", "edge"), str,
+                             ["edge", "potential", "potential_edge", "collision", "cell",
+                              "homotopy"]),
+        "train_method": _ask_values("  training method", cfg.get("train_method", "blackbox"),
+                                    str, ["blackbox", "sequential"]),
+        "seq_update": _ask_values("  sequential update", cfg.get("seq_update", "state"), str,
+                                  ["state", "batch"]),
+        "seq_mode": _ask_values("  sequential mode", cfg.get("seq_mode", "gradient"), str,
+                                ["gradient", "blockade"]),
         "block_factor": _ask_values("  blockade factor", cfg.get("block_factor", 3.0), float),
         "block_cap": _ask_values("  blockade cap", cfg.get("block_cap", 20.0), float),
         "block_retries": _ask_values("  blockade retries per state",
                                      cfg.get("block_retries", 5), int),
         "block_relax": _ask_values("  blockade relax per epoch", cfg.get("block_relax", 0.9),
                                    float),
-        "planner": _ask_values("  planner (pp / cbs / both)", cfg.get("planner", "both"), str),
-        "objective": _ask_values("  objective (usage / makespan / usage+makespan)",
-                                 cfg.get("objective", "usage"), str),
+        "planner": _ask_values("  planner", cfg.get("planner", "both"), str,
+                               ["pp", "cbs", "both"]),
+        "objective": _ask_values("  objective", cfg.get("objective", "usage"), str,
+                                 ["usage", "makespan", "usage+makespan"]),
         "makespan_tau": _ask_values("  makespan tau (used by the makespan objectives)",
                                     cfg.get("makespan_tau", 1.0), float),
         "makespan_weight": _ask_values("  makespan weight (used by usage+makespan)",
@@ -421,7 +448,8 @@ def _menu_paper_sweep(cfg, n, info):
         "batch_size": _ask_values("  batch size", cfg["batch_size"], int),
         "lr": _ask_values("  learning rate", cfg["lr"], float),
         "lam": _ask_values("  lambda", cfg["lam"], float),
-        "loss_reduction": _ask_values("  loss (mean/sum)", cfg["loss_reduction"], str),
+        "loss_reduction": _ask_values("  loss", cfg["loss_reduction"], str,
+                                      ["mean", "sum"]),
         "w_min": _ask_values("  w_min", cfg["w_min"], float),
         "val_fraction": _ask_values("  validation fraction", cfg["val_fraction"], float),
         "seed": _ask_values("  seed", cfg["seed"], int),
@@ -486,7 +514,7 @@ def menu_cbs_collision(cfg, n, info):
 
     cfg = dict(cfg)
     print("  CBS collision framework. Several values separated by commas: all tried.")
-    print("    models: edge, cell, homotopy (CBS plans on the costs), cat (learned CAT, optimal CBS)")
+    print("  (edge / cell / homotopy: CBS plans on the costs; cat: learned CAT, optimal CBS)")
     if not _expert_available(cfg):
         return
     chosen = _ask_targets(cfg, n)
@@ -494,7 +522,8 @@ def menu_cbs_collision(cfg, n, info):
         return
     maps, scalings, targets = chosen
     grid_values = {
-        "model": _ask_values("  model (edge / cell / homotopy / cat)", "edge", str),
+        "model": _ask_values("  model", "edge", str,
+                              ["edge", "cell", "homotopy", "cat"]),
         "epochs": _ask_values("  epochs", cfg["epochs"], int),
         "batch_size": _ask_values("  batch size", cfg["batch_size"], int),
         "lr": _ask_values("  learning rate", cfg["lr"], float),
@@ -576,7 +605,8 @@ def menu_pipeline(cfg, n, info):
     d = lambda k: cfg.get(k, DEFAULTS[k])  # noqa: E731
     grid_values = {
         "agents": _ask_values("  agents", n, int),
-        "models": _ask_values("  models (potential / collision / both)", "both", str),
+        "models": _ask_values("  models", "both", str,
+                               ["potential", "collision", "both"]),
         "seed": _ask_values("  random seed", cfg["seed"], int),
         "evals": _ask_values("  strength settings tried per model", d("pipeline_evals"), int),
         "time_limit": _ask_values("  CBS time limit per scenario, seconds",

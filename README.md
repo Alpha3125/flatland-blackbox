@@ -31,7 +31,7 @@ This builds `third_party/EECBS/build/eecbs`, which is found automatically. You c
 Install the build tools into your conda environment, then build:
 
 ```bash
-conda activate flatland-blackbox          # or whichever env you use
+conda activate mapf-nco                    # or whichever env you use
 conda install -c conda-forge boost cmake  # plus gxx_linux-64 if the server has no g++
 bash scripts/build_eecbs.sh               # picks up Boost from the active conda env
 ```

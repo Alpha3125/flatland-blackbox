@@ -482,6 +482,21 @@ python main.py experiment --agents 20 --model cell
 python main.py sweep --agents 20 --grid model=edge,cell
 ```
 
+## Crude homotopy model
+
+`model: homotopy` (option 2, sweepable in option 5, and in option 8) learns on which side agents pass each
+obstacle. Every interior obstacle (a group of blocked cells that does not touch the map border) gets a ray from
+its top cell straight north to the border. A move across the ray eastwards or westwards gets that obstacle's
+east or west strength: w = 1 + F·θ, two learned numbers per obstacle (146 on random-32-32-20), all starting at 0
+(unit costs). A positive east strength makes eastbound agents pass the obstacle on its south side. The signed
+ray crossings of a path are its h-signature (the simple version of homotopy, `mapf_nco/homotopy.py`): two paths
+between the same cells cross the same rays exactly when they pass every obstacle on the same side.
+
+```
+python main.py experiment --agents 20 --model homotopy
+python main.py sweep --agents 20 --grid model=edge,homotopy
+```
+
 ## Potentials for CBS
 
 The idea: learn edge costs that keep agents out of each other's way, cheaply with PP, and give them to CBS to
@@ -603,16 +618,28 @@ Menu option 8, or `python main.py cbs_collision`.
 | Conflict heat c | for every conflict CBS resolved, +1 on the edge each of the two colliding agents used (into the shared cell, or the two opposite moves of a swap) |
 | Gradient | the paper's black-box method with dL/dy = c: perturbed costs w' = w + λ·c, dL/dw ≈ −(y(w) − y(w'))/λ |
 | Effect | costs go up where CBS had to resolve collisions; w moves toward the plan that avoids them |
-| Models | `edge` (one cost per edge) or `cell` (one heat value per cell) |
+| Models | `edge` (one cost per edge), `cell` (one heat value per cell), `homotopy` (which side agents pass each obstacle): CBS plans on the learned costs; `cat`: a learned conflict-avoidance table, see below |
+
+**`cat`, the learned conflict-avoidance table.** One value per cell and exit (N / E / S / W / wait), i.e. per
+directed edge, all starting at 1. CBS does not plan on it: CBS stays optimal and uses its usual
+conflict-avoidance tie-break, where among equally short paths the low-level search takes the one with the
+fewest conflicts with the other agents' current paths, and then, among those, the one with the lowest total
+table value. So the table only changes which optimal plan CBS looks at first, and every plan keeps the optimal
+sum of costs. Training is the same black-box rule (the perturbed solve uses the table w + λ·c). Epoch 0, all
+values equal, is plain CBS + CAT, the reference for this model.
+
+```
+python main.py cbs_collision --agents 20 --maps random-32-32-20 --grid model=cat,homotopy
+```
 
 N has no gradient of its own, so c stands in for it. Every training scenario is solved twice by CBS (with w
 and with w'), so keep the agent count small with Python CBS. A scenario without conflicts gives no gradient.
 
 After every epoch the validation scenarios are solved with the current costs and three things are recorded:
 the conflicts CBS resolves, its wall-clock planning time, and the plan's **delay on the original graph** (sum
-of costs − lower bound, every move and wait costing 1). Epoch 0 is unit costs, i.e. plain optimal CBS, so it is
-the reference for all three. The model kept is the epoch with the fewest conflicts on validation (ties: the
-faster one). The test compares CBS with unit costs and with the learned costs on the saved test scenarios.
+of costs − lower bound, every move and wait costing 1). Epoch 0 is unit costs, i.e. plain optimal CBS (for
+`cat`: the equal table, plain CBS + CAT), so it is the reference for all three. The model kept is the epoch with the fewest conflicts on validation (ties: the
+faster one). The test compares that reference with the learned costs (or table) on the saved test scenarios.
 
 It runs as a sweep like option 5: maps, agent scaling and start/goal positions are asked the same way.
 Sweepable: `model`, `epochs`, `batch_size`, `lr`, `lam`, `cbs_time_limit`, `w_min`, `val_fraction`, `seed`. A

@@ -11,6 +11,11 @@
                     cheaper into clean cells; four learned strengths; see collision.py
   "cell"            a learned heat map: one value per cell, every step in (or waiting in)
                     the cell costs 1 + heat (models.CellModel)
+  "homotopy"        crude homotopy: one learned strength per interior obstacle and
+                    direction for crossing the ray north of it, i.e. which side agents
+                    pass each obstacle (models.HomotopyModel, mapf_nco/homotopy.py)
+
+(The learned conflict-avoidance table, "cat", is CBS-only: see cbs_collision.py.)
 
 ``cfg["planner"]``: who uses the costs
   "pp"    Prioritized Planning (the paper)
@@ -24,10 +29,11 @@ e.g. edge, potential_edge_cbs.
 from __future__ import annotations
 
 PLANNER_CHOICES = ("pp", "cbs", "both")
-MODEL_CHOICES = ("edge", "potential", "potential_edge", "collision", "cell")
+MODEL_CHOICES = ("edge", "potential", "potential_edge", "collision", "cell", "homotopy")
 KINDS = MODEL_CHOICES
 KIND_LABELS = {"edge": "Edge", "potential": "Potential", "potential_edge": "Potential+Edge",
-               "collision": "Collision", "cell": "Cell heat map"}
+               "collision": "Collision", "cell": "Cell heat map",
+               "homotopy": "Crude homotopy"}
 
 
 def model_id(planner, kind="edge"):

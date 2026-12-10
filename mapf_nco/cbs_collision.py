@@ -1,11 +1,21 @@
-"""CBS collision framework: learn edge costs so that CBS resolves fewer conflicts.
+"""CBS collision framework: learn so that CBS resolves fewer conflicts.
 
 CBS's run time grows with the number of conflicts it has to resolve (one per
-high-level node it expands). This mode learns edge costs w (the Edge model or the
-Cell heat map) for weighted CBS (mapf_nco.solver_cbs.WeightedCBS, which finds the
-plan with the smallest total cost sum_e w_e * y_e) so that it resolves fewer
-conflicts, and measures what that does to its planning time and to the plan's
-real cost (sum of costs on the original graph, where every move and wait costs 1).
+high-level node it expands). Two ways to use what is learned:
+
+* edge / cell / homotopy: learned edge costs w (the Edge model, the Cell heat map,
+  or the crude homotopy model) for weighted CBS (mapf_nco.solver_cbs.WeightedCBS,
+  which finds the plan with the smallest total cost sum_e w_e * y_e). The plan can
+  get longer than optimal.
+* cat: a learned conflict-avoidance table w, one value per cell and exit
+  (N / E / S / W / wait) = per directed edge, used only inside optimal CBS's
+  conflict-avoidance tie-break (TieBreakCBS mode learned+cat): among equally short
+  paths the low-level search takes the one with the fewest conflicts with the other
+  agents' current paths, then the lowest total table value. Plans keep the optimal
+  sum of costs; only the search changes. All values equal = plain CBS + CAT.
+
+It measures what that does to CBS's planning time and to the plan's real cost (sum
+of costs on the original graph, where every move and wait costs 1).
 
 Training (black-box differentiation, as in the paper):
 
@@ -23,8 +33,9 @@ training scenario. A scenario with no conflict gives no gradient.
 
 Every epoch is checked on the validation scenarios with the current costs: conflicts
 resolved, CBS wall-clock time, and the plan's sum of costs on the original graph.
-Epoch 0 is unit costs, i.e. plain optimal CBS. The model kept is the epoch with the
-fewest conflicts on validation (ties: the faster one).
+Epoch 0 is the starting point: unit costs (plain optimal CBS) for edge / cell /
+homotopy, all table values equal (plain CBS + CAT) for cat. The model kept is the
+epoch with the fewest conflicts on validation (ties: the faster one).
 
 Sweep: like option 5 (maps, agent scaling, start/goal positions, a grid of settings),
 written to outputs/cbs_collision/exp_<k>/:
@@ -47,25 +58,50 @@ import numpy as np
 
 from mapf_nco.grid import Grid
 from mapf_nco.metrics import edge_usage
-from mapf_nco.solver_cbs import WeightedCBS
+from mapf_nco.solver_cbs import TieBreakCBS, WeightedCBS
 from mapf_nco.solver_pp import NoSolutionError
 
-MODELS = ("edge", "cell")
+MODELS = ("edge", "cell", "homotopy", "cat")
 SWEEPABLE = ("model", "epochs", "batch_size", "lr", "lam", "w_min", "val_fraction", "seed",
              "cbs_time_limit")
-LABELS = {"edge": "Edge", "cell": "Cell heat map"}
+LABELS = {"edge": "Edge", "cell": "Cell heat map", "homotopy": "Crude homotopy",
+          "cat": "Learned CAT"}
+# what epoch 0 / the test's reference is, per model
+BASE = {"edge": "unit costs (optimal CBS)", "cell": "unit costs (optimal CBS)",
+        "homotopy": "unit costs (optimal CBS)", "cat": "equal table = CBS + CAT (optimal)"}
+
+
+class CATCBS:
+    """Optimal CBS with the conflict-avoidance tie-break and a learned table (the cat
+    model): same interface as WeightedCBS for this module."""
+
+    def __init__(self, grid, w_min=1e-3, time_limit=10.0, max_nodes=200000):
+        self.grid, self.w_min = grid, float(w_min)
+        self._cbs = TieBreakCBS(grid, mode="learned+cat", w_min=w_min, time_limit=time_limit,
+                                max_nodes=max_nodes)
+        self.last_nodes, self.last_conflicts, self.last_conflict_edges = 0, 0, []
+
+    def solve(self, starts, goals, order=None, weights=None):
+        w = np.ones(self.grid.num_edges) if weights is None else weights
+        try:
+            return self._cbs.solve(starts, goals, w)
+        finally:
+            c = self._cbs
+            self.last_nodes, self.last_conflicts = c.last_nodes, c.last_conflicts
+            self.last_conflict_edges = c.last_conflict_edges
 
 # ----------------------------------------------------------- worker processes
 _W = {}
 
 
-def _init_worker(map_path, w_min, time_limit):
-    _W["cbs"] = WeightedCBS(Grid.from_file(map_path), w_min=w_min, time_limit=time_limit)
+def _init_worker(map_path, w_min, time_limit, kind="edge"):
+    cls = CATCBS if kind == "cat" else WeightedCBS
+    _W["cbs"] = cls(Grid.from_file(map_path), w_min=w_min, time_limit=time_limit)
 
 
 def _solve(starts, goals, w):
-    """Weighted CBS with costs ``w`` (None = unit costs): (paths or None, conflicts
-    resolved, seconds, conflict edges)."""
+    """CBS with costs / table ``w`` (None = unit costs / equal table): (paths or None,
+    conflicts resolved, seconds, conflict edges)."""
     cbs = _W["cbs"]
     t0 = time.perf_counter()
     try:
@@ -106,10 +142,10 @@ def _step_task(args):
 
 
 class Runner:
-    def __init__(self, map_path, w_min, time_limit, workers):
-        _init_worker(map_path, w_min, time_limit)
+    def __init__(self, map_path, w_min, time_limit, workers, kind="edge"):
+        _init_worker(map_path, w_min, time_limit, kind)
         self.pool = (ProcessPoolExecutor(workers, initializer=_init_worker,
-                                         initargs=(map_path, w_min, time_limit))
+                                         initargs=(map_path, w_min, time_limit, kind))
                      if workers > 1 else None)
 
     def map(self, fn, tasks):
@@ -165,7 +201,7 @@ def train_collision(cfg, n, kind="edge", workers=1, log=print):
     opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
     lam, B, epochs = float(cfg["lam"]), int(cfg["batch_size"]), int(cfg["epochs"])
     limit = float(cfg.get("cbs_time_limit", 60))
-    runner = Runner(cfg["map_path"], cfg["w_min"], limit, workers)
+    runner = Runner(cfg["map_path"], cfg["w_min"], limit, workers, kind)
     ckpt = checkpoint_path(cfg, grid.name, n, kind)
     os.makedirs(os.path.dirname(ckpt), exist_ok=True)
     rng = np.random.default_rng(cfg.get("seed", 0))
@@ -185,7 +221,7 @@ def train_collision(cfg, n, kind="edge", workers=1, log=print):
                         "zero_grad": None, "train_timeouts": None, "seconds_epoch": None,
                         **{f"val_{k}": x for k, x in v.items()}})
         log(f"  epoch  0  val: conflicts {v['conflicts']:7.1f}  CBS {1000 * v['seconds']:8.1f} ms"
-            f"  delay {v['delay']:6.2f}  (unit costs: optimal CBS)")
+            f"  delay {v['delay']:6.2f}  ({BASE[kind]})")
         best = (v["conflicts"], v["seconds"], 0)
         save_checkpoint(ckpt, model, kind, {}, n, grid, 0, v["delay"], cfg, planner="cbs")
         for epoch in range(1, epochs + 1):
@@ -235,13 +271,14 @@ def train_collision(cfg, n, kind="edge", workers=1, log=print):
     plot_training(history, best[2], kind, grid.name, n, cfg,
                   training_file(cfg, grid.name, n, "curves.png"))
     log(f"  done: fewest validation conflicts at epoch {best[2]} ({best[0]:.1f}, against "
-        f"{history[0]['val_conflicts']:.1f} with unit costs); model {ckpt}")
+        f"{history[0]['val_conflicts']:.1f} with {BASE[kind]}); model {ckpt}")
     return ckpt, {"best_epoch": best[2], "history": history}
 
 
 # --------------------------------------------------------------------- testing
 def test_collision(cfg, n, kind, num=None, workers=1, log=print):
-    """Original CBS (unit costs) vs CBS on the learned costs, on the saved test scenarios."""
+    """The starting point (unit costs, or the equal table = CBS + CAT for cat) vs the
+    learned costs / table, on the saved test scenarios."""
     from mapf_nco.paths import checkpoint_path, fresh_dir, test_dir, test_file
     from mapf_nco.scenarios import data_dir_for, dataset_path, load_dataset
     from mapf_nco.train import load_model
@@ -252,7 +289,7 @@ def test_collision(cfg, n, kind, num=None, workers=1, log=print):
     model, ck = load_model(checkpoint_path(cfg, grid.name, n, kind), grid)
     w = _weights(model, test)
     limit = float(cfg.get("cbs_time_limit", 60))
-    runner = Runner(cfg["map_path"], cfg["w_min"], limit, workers)
+    runner = Runner(cfg["map_path"], cfg["w_min"], limit, workers, kind)
     try:
         # unit costs through the same weighted code path as the learned costs (as epoch 0),
         # so tie-breaking and timing differences come from the costs only
@@ -279,8 +316,8 @@ def test_collision(cfg, n, kind, num=None, workers=1, log=print):
         wr.writerows(rows)
     md = ["| | conflicts resolved | CBS time (ms) | delay (SoC - lower bound) | makespan | "
           "timeouts |", "|---|---|---|---|---|---|"]
-    for name, s in (("CBS, unit costs (optimal)", so), (f"CBS, learned costs ({LABELS[kind]}, "
-                                                       f"epoch {ck.get('epoch')})", sl)):
+    for name, s in ((f"CBS, {BASE[kind]}", so), (f"CBS, learned ({LABELS[kind]}, "
+                                                   f"epoch {ck.get('epoch')})", sl)):
         md.append(f"| {name} | {s['conflicts']:.1f} | {1000 * s['seconds']:.1f} | "
                   f"{s['delay']:.2f} | {s['makespan']:.2f} | {s['timeouts']} |")
     with open(test_file(out, "summary.md"), "w", encoding="utf-8") as f:
@@ -368,9 +405,9 @@ def _write_summary(root, rows):
         wr.writeheader()
         wr.writerows(rows)
     settings = [k for k in keys if k in SWEEPABLE]
-    head = (["exp", "map", "agents"] + settings + ["best ep.", "conflicts: unit / learned",
-            "CBS ms: unit / learned", "delay: unit (optimal) / learned", "timeouts: unit / learned",
-            "min"])
+    head = (["exp", "map", "agents"] + settings + ["best ep.", "conflicts: start / learned",
+            "CBS ms: start / learned", "delay: start (optimal) / learned",
+            "timeouts: start / learned", "min"])
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
         cells = [r["experiment"][4:], r["map"], str(r["agents"])] + [str(r.get(k, "-"))
@@ -385,8 +422,9 @@ def _write_summary(root, rows):
     with open(os.path.join(root, "cbs_collision_summary.md"), "w", encoding="utf-8") as f:
         f.write("# CBS collision framework\n\nStart/goal positions: " + pos + ". Test-set means "
                 "per scenario: conflicts CBS resolves, CBS wall-clock time, and the plan's delay "
-                "on the original graph (sum of costs - lower bound; unit costs give the optimal "
-                "plan). Lower is better.\n\n" + "\n".join(lines) + "\n")
+                "on the original graph (sum of costs - lower bound). Start = unit costs (optimal "
+                "CBS) for edge / cell / homotopy, the equal table (CBS + CAT, optimal) for cat; "
+                "cat plans always stay optimal. Lower is better.\n\n" + "\n".join(lines) + "\n")
 
 
 # ----------------------------------------------------------------------- plots
@@ -421,7 +459,7 @@ def plot_training(history, best, kind, map_name, n, cfg, path):
             ax.plot(te, [scale * h[tk] for h in history if h[tk] is not None], color=_ORANGE,
                     lw=2, marker="s", ms=5, ls="--", label="training (during the epoch)")
         ax.axhline(scale * history[0][vk], color=_MUTED, ls=":", lw=1.5,
-                   label="unit costs (optimal CBS)")
+                   label=BASE[kind])
         ax.plot([best], [scale * history[best][vk]], marker="*", ms=16, color=_BLUE,
                 markeredgecolor=_TEXT, ls="none", zorder=5, label="kept epoch")
         ax.set_title(title, fontsize=11, color=_TEXT)
@@ -452,7 +490,7 @@ def plot_test(rows, kind, map_name, n, path):
                                          "learned_delay")]):
         va = [r[a] if r[a] != "timeout" else np.nan for r in rows]
         vb = [r[b] if r[b] != "timeout" else np.nan for r in rows]
-        ax.bar(x - 0.2, va, 0.4, color=_MUTED, label="unit costs (optimal CBS)")
+        ax.bar(x - 0.2, va, 0.4, color=_MUTED, label=BASE[kind])
         ax.bar(x + 0.2, vb, 0.4, color=_BLUE, label=f"learned ({LABELS[kind]})")
         ax.set_title(title, fontsize=11, color=_TEXT)
         ax.set_xlabel("test instance")
@@ -480,10 +518,10 @@ def plot_summary(rows, path):
         for ax, (title, key, scale) in zip(row_axes, [("conflicts resolved", "conflicts", 1),
                                                       ("CBS time (ms)", "seconds", 1000),
                                                       ("delay (original graph)", "delay", 1)]):
-            ax.bar(x, [scale * r[f"test_learned_{key}"] for r in rr], 0.6, color=_BLUE,
-                   label="learned costs")
-            ax.axhline(scale * rr[0][f"test_orig_{key}"], color=_MUTED, ls="--", lw=1.5,
-                       label="unit costs (optimal CBS)")
+            ax.bar(x - 0.2, [scale * r[f"test_orig_{key}"] for r in rr], 0.4, color=_MUTED,
+                   label="start (unit costs; CBS + CAT for cat)")
+            ax.bar(x + 0.2, [scale * r[f"test_learned_{key}"] for r in rr], 0.4, color=_BLUE,
+                   label="learned")
             ax.set_xticks(x, [r["experiment"][4:] for r in rr])
             ax.set_title(f"{m}, {a} agents: {title}", fontsize=10, color=_TEXT)
             ax.set_xlabel("experiment")

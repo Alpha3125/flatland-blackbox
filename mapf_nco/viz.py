@@ -321,6 +321,7 @@ MODEL_COLORS = {  # model id -> (dark, light)
     "potential_cbs": ("#8c564b", "#d7c0bb"), "potential_edge_cbs": ("#e377c2", "#f6c9e9"),
     "collision": ("#8c6d31", "#e7cb94"), "collision_cbs": ("#393b79", "#9c9ede"),
     "cell": ("#2ca02c", "#a1d99b"), "cell_cbs": ("#637939", "#cedb9c"),
+    "homotopy": ("#9467bd", "#d4c4e6"), "homotopy_cbs": ("#7b4173", "#de9ed6"),
 }
 
 

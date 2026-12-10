@@ -12,6 +12,13 @@
 * :class:`CollisionModel` (see mapf_nco/collision.py): four learnable strengths
   on per-scenario collision features (individual shortest paths colliding, and
   the original PP plan's waits and close calls): w = 1 + F(scenario) @ theta.
+* :class:`HomotopyModel` (crude homotopy, see mapf_nco/homotopy.py): one learnable
+  strength per interior obstacle and direction (east / west) for crossing the ray
+  north of it, i.e. which side agents pass each obstacle: w = 1 + F @ theta.
+* :class:`CATModel` (learned conflict-avoidance table): one learnable value per cell
+  and exit (N / E / S / W / wait), i.e. per directed edge. Only the CBS collision
+  framework uses it, and only inside CBS's conflict-avoidance tie-break (fewest
+  conflicts first, then the lowest total table value), so plans stay optimal.
 
 The Edge and potential models ignore the scenario (one cost vector for all);
 the collision model's costs depend on it. All return a tensor of shape (B, M),
@@ -27,7 +34,8 @@ import torch.nn as nn
 from mapf_nco.potential import feature_matrix, init_theta
 from mapf_nco.scenarios import scenario_arrays
 
-KINDS = ("edge", "potential", "potential_edge", "collision", "cell")
+KINDS = ("edge", "potential", "potential_edge", "collision", "cell", "homotopy",
+         "cat")
 
 
 class EdgeModel(nn.Module):
@@ -119,6 +127,35 @@ class CollisionModel(nn.Module):
         return (Ft @ self.theta + 1.0).reshape(B, M)
 
 
+class HomotopyModel(nn.Module):
+    """Crude homotopy: w = 1 + F @ theta, F[e, 2h] / F[e, 2h + 1] = 1 if edge e crosses
+    obstacle h's ray eastwards / westwards (mapf_nco/homotopy.py). theta starts at 0
+    (unit costs)."""
+
+    def __init__(self, grid, init=None):
+        super().__init__()
+        from mapf_nco.homotopy import feature_matrix
+
+        F = feature_matrix(grid)
+        self.register_buffer("features", torch.from_numpy(F), persistent=False)
+        t = np.zeros(F.shape[1], dtype=np.float32) if init is None else \
+            np.array(init, dtype=np.float32)
+        self.theta = nn.Parameter(torch.from_numpy(t))
+
+    def costs(self):
+        return self.features @ self.theta + 1.0
+
+    def forward(self, batch):
+        B = batch["starts"].shape[0]
+        return self.costs().unsqueeze(0).expand(B, -1)
+
+
+class CATModel(EdgeModel):
+    """Learned conflict-avoidance table: one value per cell and exit (N / E / S / W /
+    wait) = per directed edge, starting at 1 (all equal: plain CAT). CBS uses it only
+    as a tie-break after the conflict count (TieBreakCBS mode learned+cat)."""
+
+
 def build_model(kind, grid, init=None):
     """``init``: edge / potential_edge -> start costs (number or vector, default 1);
     potential / collision -> start strengths (dict, see potential.DEFAULT_INIT /
@@ -131,6 +168,10 @@ def build_model(kind, grid, init=None):
         return CollisionModel(grid, init)
     if kind == "cell":
         return CellModel(grid, 0.0 if init is None else init)
+    if kind == "homotopy":
+        return HomotopyModel(grid, init)
+    if kind == "cat":
+        return CATModel(grid.num_edges, 1.0 if init is None else init)
     raise ValueError(f"Unknown model type: {kind} (choose from {', '.join(KINDS)})")
 
 

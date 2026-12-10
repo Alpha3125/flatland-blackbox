@@ -304,6 +304,10 @@ class TieBreakCBS:
 
     The high-level search is the same in every mode. Every mode returns a plan with
     the optimal sum of costs; only the number of nodes and the time differ.
+
+    After each solve (also a timed-out one): ``last_nodes``, ``last_time``,
+    ``last_conflicts`` (conflicts resolved) and ``last_conflict_edges`` (the edges of
+    the two colliding agents for every resolved conflict, see :func:`conflict_edges`).
     """
 
     def __init__(self, grid, mode="plain", w_min=1e-3, time_limit=60.0, max_nodes=200000):
@@ -314,6 +318,7 @@ class TieBreakCBS:
         self.time_limit = float(time_limit)
         self.max_nodes = int(max_nodes)
         self.last_nodes, self.last_time = 0, 0.0
+        self.last_conflicts, self.last_conflict_edges = 0, []
 
     def solve(self, starts, goals, weights=None):
         """Plan all agents. Raises NoSolutionError on timeout. ``weights``: the learned
@@ -336,9 +341,15 @@ class TieBreakCBS:
             return _low_level_tb(grid, starts[i], goals[i], vc, ec, max_t, hs[i], tb,
                                  None if htbs is None else htbs[i], cat)
 
+        hits = []
+
+        def record(conflict, node_paths):
+            hits.append(conflict_edges(grid, conflict, node_paths))
         paths, self.last_nodes = _cbs(grid, starts, goals, None, None, self.time_limit,
-                                      self.max_nodes, plan)
+                                      self.max_nodes, plan, on_conflict=record)
         self.last_time = time.perf_counter() - t0
+        self.last_conflicts = len(hits)
+        self.last_conflict_edges = [e for h in hits for e in h]
         if paths is None:
             raise NoSolutionError(-1, f"CBS found no plan within {self.time_limit:g} s")
         return paths

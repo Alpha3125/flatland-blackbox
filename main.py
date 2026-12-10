@@ -6,10 +6,13 @@ Run without arguments for the interactive menu:
     python main.py                              (uses configs/paper.json)
 
     1) Generate  scenarios with pre-computed EECBS (expert), CBS (optimal) and PP plans
-    2) Experiment  train the Edge / Potential / Potential+Edge / Collision model for PP, CBS or both
+    2) Experiment  train the Edge / Potential / Potential+Edge / Collision / Cell / Homotopy model
+       for PP, CBS or both
     3) Test  on the saved test scenarios, or on new random ones with any number of agents
     7) Potentials for CBS  learn the potential / collision strengths on PP's delay, then
        compare CBS with and without them as tie-breaker
+    8) CBS collision framework  learn costs (Edge / Cell / Homotopy) or a conflict-avoidance
+       table (CAT, optimal CBS) so that CBS resolves fewer conflicts
 
 Or use the commands directly:
 
@@ -36,9 +39,9 @@ import sys
 
 DEFAULT_CONFIG = "configs/paper.json"
 # Model ids accepted by test / evaluate --model (kept here so parsing needs no imports).
-MODEL_ID_CHOICES = ("edge", "potential", "potential_edge", "collision", "cell",
+MODEL_ID_CHOICES = ("edge", "potential", "potential_edge", "collision", "cell", "homotopy",
                     "edge_cbs", "potential_cbs", "potential_edge_cbs", "collision_cbs",
-                    "cell_cbs")
+                    "cell_cbs", "homotopy_cbs")
 
 
 # ------------------------------------------------------------------ config
@@ -187,8 +190,11 @@ def ask_hyperparameters(cfg):
     print("                            cheaper into clean cells (4 learned strengths)")
     print("           cell           = a learned heat map: one cost per cell (every step into or")
     print("                            waiting in a cell costs 1 + its heat)")
+    print("           homotopy       = crude homotopy: which side agents pass each obstacle (a")
+    print("                            learned cost for crossing the ray north of each interior")
+    print("                            obstacle, eastwards and westwards)")
     cfg["model"] = ask("    model", cfg.get("model", "edge"), str,
-                       ["edge", "potential", "potential_edge", "collision", "cell"])
+                       ["edge", "potential", "potential_edge", "collision", "cell", "homotopy"])
     if cfg["model"] == "collision":
         init = dict(cfg.get("collision_init", {}))
         print("    collision model's starting strengths (0 = no effect; positive = dearer / "
@@ -199,7 +205,7 @@ def ask_hyperparameters(cfg):
                           ("clean", "cheaper: into a cell with none of these")):
             init[key] = ask(f"      {key:10s} ({text})", float(init.get(key, 0.0)), float)
         cfg["collision_init"] = init
-    elif cfg["model"] != "edge":
+    elif cfg["model"] in ("potential", "potential_edge"):
         init = dict(cfg.get("potential_init", {}))
         print("    potential model's starting strengths (0 = no effect; positive = dearer):")
         for key, text in (("toward", "moving towards an obstruction"),
@@ -378,8 +384,8 @@ def menu_sweep(cfg, n, info):
     maps, scalings, targets = chosen
     fixed = cfg["positions"] == "fixed"
     grid_values = {
-        "model": _ask_values("  model (edge / potential / potential_edge / collision / cell)",
-                             cfg.get("model", "edge"), str),
+        "model": _ask_values("  model (edge / potential / potential_edge / collision / cell / "
+                             "homotopy)", cfg.get("model", "edge"), str),
         "planner": _ask_values("  planner (pp / cbs / both)", cfg.get("planner", "both"), str),
         "objective": _ask_values("  objective (usage / makespan / usage+makespan)",
                                  cfg.get("objective", "usage"), str),
@@ -396,9 +402,9 @@ def menu_sweep(cfg, n, info):
         "val_fraction": _ask_values("  validation fraction", cfg["val_fraction"], float),
         "seed": _ask_values("  seed", cfg["seed"], int),
     }
-    if any(v not in ("edge", "potential", "potential_edge", "collision", "cell")
+    if any(v not in ("edge", "potential", "potential_edge", "collision", "cell", "homotopy")
            for v in grid_values["model"]):
-        print("  model must be edge, potential, potential_edge, collision or cell")
+        print("  model must be edge, potential, potential_edge, collision, cell or homotopy")
         return
     if any(v not in ("pp", "cbs", "both") for v in grid_values["planner"]):
         print("  planner must be pp, cbs or both")
@@ -440,11 +446,19 @@ def menu_cbs_collision(cfg, n, info):
     from mapf_nco.sweep import expand_grid
 
     cfg = dict(cfg)
-    print("  CBS collision framework (a sweep like option 5). Each experiment learns edge costs")
-    print("  for weighted CBS so that it resolves fewer conflicts (the loss), with the paper's")
-    print("  black-box gradient: costs go up where CBS had to resolve collisions. Every epoch it")
-    print("  plots CBS's conflicts, its planning time, and the plan's cost on the original graph")
-    print("  (epoch 0 = unit costs = optimal CBS). Several values separated by commas: all tried.")
+    print("  CBS collision framework (a sweep like option 5). Each experiment learns so that CBS")
+    print("  resolves fewer conflicts (the loss), with the paper's black-box gradient: values go")
+    print("  up where CBS had to resolve collisions. Every epoch it plots CBS's conflicts, its")
+    print("  planning time, and the plan's cost on the original graph. Several values separated")
+    print("  by commas: all tried.")
+    print("    model: edge     = one learned cost per edge; CBS plans on the costs")
+    print("           cell     = a learned heat map; CBS plans on the costs")
+    print("           homotopy = which side agents pass each obstacle; CBS plans on the costs")
+    print("           (these three: epoch 0 = unit costs = optimal CBS)")
+    print("           cat      = a learned conflict-avoidance table: one value per cell and exit")
+    print("                      (N/E/S/W/wait). Optimal CBS with the CAT tie-break: among equally")
+    print("                      short paths, fewest conflicts first, then the lowest table total.")
+    print("                      Plans stay optimal (epoch 0 = all equal = plain CBS + CAT)")
     if not _expert_available(cfg):
         return
     chosen = _ask_targets(cfg, n)
@@ -452,7 +466,7 @@ def menu_cbs_collision(cfg, n, info):
         return
     maps, scalings, targets = chosen
     grid_values = {
-        "model": _ask_values("  model (edge / cell)", "edge", str),
+        "model": _ask_values("  model (edge / cell / homotopy / cat)", "edge", str),
         "epochs": _ask_values("  epochs", cfg["epochs"], int),
         "batch_size": _ask_values("  batch size", cfg["batch_size"], int),
         "lr": _ask_values("  learning rate", cfg["lr"], float),
@@ -464,8 +478,9 @@ def menu_cbs_collision(cfg, n, info):
         "val_fraction": _ask_values("  validation fraction", cfg["val_fraction"], float),
         "seed": _ask_values("  seed", cfg["seed"], int),
     }
-    if any(v not in ("edge", "cell") for v in grid_values["model"]):
-        print("  model must be edge or cell")
+    from mapf_nco.cbs_collision import MODELS as CC_MODELS
+    if any(v not in CC_MODELS for v in grid_values["model"]):
+        print(f"  model must be one of {', '.join(CC_MODELS)}")
         return
     test_count = None if cfg["positions"] == "fixed" else ask(
         "  Test scenarios per experiment and map (from the saved test set)",
@@ -578,13 +593,15 @@ def interactive(config_path):
         info = status(cfg, n)
         print("""
   1) Generate scenarios + EECBS, CBS and PP plans
-  2) Experiment: train a model (Edge / Potential / Potential+Edge / Collision; choose settings)
+  2) Experiment: train a model (Edge / Potential / Potential+Edge / Collision / Cell /
+     Homotopy; choose settings)
   3) Test: saved test scenarios, or new random scenarios (comparison plots)
   4) Change number of agents
   5) Sweep: generate + queue of experiments + tests
   6) Clear outputs (models, plots, results; generated data is kept)
   7) Potentials for CBS (sweep): learn on PP delay, test CBS with them as tie-breaker
-  8) CBS collision framework (sweep): learn costs so CBS resolves fewer conflicts
+  8) CBS collision framework (sweep): learn costs (Edge / Cell / Homotopy) or a
+     conflict-avoidance table (CAT, optimal CBS) so CBS resolves fewer conflicts
   0) Quit""")
         c = ask("Choose", None, int, [0, 1, 2, 3, 4, 5, 6, 7, 8])
         try:
@@ -653,7 +670,7 @@ def parse_args(argv=None):
                        help="train the Edge / Potential / Potential+Edge / Collision model")
     common(x)
     x.add_argument("--model", choices=["edge", "potential", "potential_edge", "collision",
-                                       "cell"],
+                                       "cell", "homotopy"],
                    help="how the edge costs are learned (default: config, edge); set starting "
                         "strengths with --set potential_init='{\"toward\": 0.2}' or "
                         "collision_init='{\"naive\": 0.05}'")
@@ -706,11 +723,14 @@ def parse_args(argv=None):
     w.add_argument("--expert", choices=["eecbs", "cbs"])
     w.add_argument("--eecbs_bin")
 
-    k = sub.add_parser("cbs_collision", help="CBS collision framework: learn costs so that "
-                                             "weighted CBS resolves fewer conflicts (a sweep)")
+    k = sub.add_parser("cbs_collision", help="CBS collision framework: learn costs (edge / "
+                                             "cell / homotopy, weighted CBS) or a conflict-"
+                                             "avoidance table (cat, optimal CBS) so that CBS "
+                                             "resolves fewer conflicts (a sweep)")
     common(k)
     k.add_argument("--grid", nargs="+", metavar="KEY=V1,V2", default=[],
-                   help="values to try, e.g. model=edge,cell lam=0.5,1 lr=1e-4,5e-4")
+                   help="values to try, e.g. model=edge,cell,homotopy,cat lam=0.5,1 "
+                        "lr=1e-4,5e-4")
     k.add_argument("--num", type=int, help="saved test instances per experiment")
     k.add_argument("--maps", nargs="+", metavar="MAP", help="maps (default: sweep_maps)")
     k.add_argument("--agent_scaling", nargs="+", choices=["count", "count_scale_2",
@@ -811,7 +831,7 @@ def main(argv=None):
             if key not in SWEEPABLE:
                 raise SystemExit(f"cannot sweep '{key}'; choose from {', '.join(SWEEPABLE)}")
             words = ("pp", "cbs", "both", "mean", "sum", "usage", "makespan", "usage+makespan",
-                     "edge", "potential", "potential_edge", "collision", "cell")
+                     "edge", "potential", "potential_edge", "collision", "cell", "homotopy")
             grid_values[key] = [v if v in words else json.loads(v) for v in vals.split(",")]
         maps = args.maps or cfg.get("sweep_maps", list(ALL_MAPS))
         scalings = args.agent_scaling or cfg.get("agent_scaling", ["count"])

@@ -87,4 +87,4 @@ def test_collision_sweep_runs(tmp_path):
         assert os.path.exists(os.path.join(run, f)), f
     assert os.path.exists(os.path.join(root, "cbs_collision_summary.png"))
     md = open(os.path.join(root, "cbs_collision_summary.md"), encoding="utf-8").read()
-    assert "conflicts: unit / learned" in md
+    assert "conflicts: start / learned" in md

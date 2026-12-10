@@ -24,7 +24,8 @@ Start/goal positions (``positions``):
                     needed). Its data is kept apart, in <data_dir>/fixed_positions/.
 
 For every combination of the hyperparameter values given (a grid search), the
-chosen model (``model``: edge / potential / potential_edge / collision / cell) is
+chosen model (``model``: edge / potential / potential_edge / collision / cell /
+homotopy) is
 trained from scratch, for PP, CBS or both (``planner``), and then tested on
 
   1. the saved test scenarios (same agent count as training), and

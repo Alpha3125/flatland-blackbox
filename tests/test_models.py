@@ -114,7 +114,8 @@ def test_cell_model_costs_and_gradient(grid):
 
 @pytest.mark.parametrize("planner,kinds", [(p, k) for p in ("pp", "cbs")
                                            for k in (("edge",), ("potential", "potential_edge"),
-                                                     ("collision",), ("cell",))])
+                                                     ("collision",), ("cell",),
+                                                     ("homotopy",))])
 def test_train_and_evaluate_smoke(grid, tmp_path, planner, kinds):
     from mapf_nco.evaluate import evaluate, format_table
     from mapf_nco.planners import model_id

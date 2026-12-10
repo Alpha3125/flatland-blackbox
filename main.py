@@ -179,30 +179,14 @@ def ask_hyperparameters(cfg):
     """Every training setting, with the config values as defaults."""
     cfg = dict(cfg)
     print("  Training  [Enter keeps the default]")
-    print("    model: edge           = one learned cost per edge (the paper's Edge model)")
-    print("           potential      = PotP: learned strengths for moving towards obstructions,")
-    print("                            into single-lane passages and dead ends, plus one-way lanes")
-    print("           potential_edge = potential first, then the Edge model starting from its costs")
-    print("           collision      = per scenario: dearer into cells where collisions happen,")
-    print("                            cheaper into clean cells (4 learned strengths)")
-    print("           cell           = a learned heat map: one cost per cell (every step into or")
-    print("                            waiting in a cell costs 1 + its heat)")
-    print("           homotopy       = crude homotopy: which side agents pass each obstacle (a")
-    print("                            learned cost for crossing the ray north of each interior")
-    print("                            obstacle, eastwards and westwards)")
+    print("    models: edge, potential, potential_edge, collision, cell, homotopy (see README)")
     cfg["model"] = ask("    model", cfg.get("model", "edge"), str,
                        ["edge", "potential", "potential_edge", "collision", "cell", "homotopy"])
-    print("    method: blackbox   = the paper: PP's whole plan vs the expert's, per scenario")
-    print("            sequential = Gelato-style: step along the expert's plan; at every state")
-    print("                         where PP's next moves deviate, learn from that state on")
+    print("    methods: blackbox (the paper) or sequential (Gelato-style)")
     cfg["train_method"] = ask("    training method", cfg.get("train_method", "blackbox"), str,
                               ["blackbox", "sequential"])
     if cfg["train_method"] == "sequential":
-        print("    sequential mode: gradient = the paper's black-box gradient at every")
-        print("                                deviating state")
-        print("                     blockade = aggressive: PP's deviating moves get much dearer")
-        print("                                (up to a near-blockade), the expert's cheaper,")
-        print("                                until PP follows the expert")
+        print("    sequential modes: gradient or blockade")
         cfg["seq_mode"] = ask("    sequential mode", cfg.get("seq_mode", "gradient"), str,
                               ["gradient", "blockade"])
         if cfg["seq_mode"] == "gradient":
@@ -238,10 +222,7 @@ def ask_hyperparameters(cfg):
                           ("lanes", "alternating one-way rows/columns")):
             init[key] = ask(f"      {key:9s} ({text})", float(init.get(key, 0.0)), float)
         cfg["potential_init"] = init
-    print("    planner: pp   = learn edge costs for Prioritized Planning (the paper)")
-    print("             cbs  = learn edge costs for CBS (optimal; Python CBS is slow beyond")
-    print("                    ~25 agents: if it can't solve the scenarios, it is skipped)")
-    print("             both = a separate model for each")
+    print("    planners: pp, cbs (Python CBS: up to ~25 agents) or both")
     if cfg["train_method"] == "sequential":
         print("    planner: pp (the sequential method learns from PP's deviations)")
         cfg["planner"] = "pp"
@@ -361,11 +342,6 @@ def _ask_targets(cfg, n):
     default_maps = ", ".join(cfg.get("sweep_maps", ALL_MAPS))
     maps = _ask_values(f"  maps ({', '.join(ALL_MAPS)})", default_maps, str)
     maps = [m.strip() for v in maps for m in v.split(",") if m.strip()]
-    print(f"  agents on the other maps, relative to {n} agents on "
-          f"{os.path.splitext(os.path.basename(cfg['map_path']))[0]}:")
-    print("    count         = the same number of agents on every map")
-    print("    count_scale_2 = times the side-length ratio (x2 on 64x64)")
-    print("    count_scale_4 = times the area ratio (x4 on 64x64, the same density)")
     scalings = _ask_values("  agent scaling (count / count_scale_2 / count_scale_4)",
                            ", ".join(cfg.get("agent_scaling", ["count"])), str)
     scalings = [v.strip() for x in scalings for v in x.split(",") if v.strip()]
@@ -378,10 +354,6 @@ def _ask_targets(cfg, n):
         print(f"  {e}")
         return None
     print("  runs on: " + "; ".join(f"{t['grid'].name} with {t['agents']} agents" for t in targets))
-    print("  start/goal positions:")
-    print("    randomized = new random starts and goals for every instance")
-    print("    fixed      = one start/goal configuration per map and agent count, used by every")
-    print("                 instance (train, validation, test) and every experiment")
     cfg["positions"] = ask("  start/goal positions (randomized / fixed)",
                            cfg.get("positions", "randomized"), str, POSITIONS)
     fixed = cfg["positions"] == "fixed"
@@ -400,12 +372,9 @@ def _ask_targets(cfg, n):
 def menu_sweep(cfg, n, info):
     """Option 5, the one entry point: pick the kind of run, then its settings."""
     print("  What to run:")
-    print("    1) Learn edge costs for PP / CBS (the paper's setup): models edge / potential /")
-    print("       potential_edge / collision / cell / homotopy, method blackbox or sequential")
-    print("    2) Potentials for CBS: learn potential / collision strengths on PP's delay, then")
-    print("       test CBS with them as tie-breaker")
-    print("    3) CBS collision framework: learn costs (edge / cell / homotopy) or a learned")
-    print("       conflict-avoidance table (cat, optimal CBS) so CBS resolves fewer conflicts")
+    print("    1) Learn edge costs for PP / CBS")
+    print("    2) Potentials for CBS")
+    print("    3) CBS collision framework (incl. learned CAT)")
     kind = ask("  Choose", 1, int, [1, 2, 3])
     if kind == 2:
         return menu_pipeline(cfg, n, info)
@@ -418,9 +387,7 @@ def _menu_paper_sweep(cfg, n, info):
     from mapf_nco.sweep import expand_grid, run_sweep, second_agent_count
 
     cfg = dict(cfg)
-    print("  Sweep = generate (if needed) + a queue of experiments, each trained and tested on the")
-    print("  same scenarios, on every map chosen. Give several values separated by commas to try")
-    print("  them all.")
+    print("  Several values separated by commas: all combinations are run.")
     if not _expert_available(cfg):
         return
     chosen = _ask_targets(cfg, n)
@@ -518,19 +485,8 @@ def menu_cbs_collision(cfg, n, info):
     from mapf_nco.sweep import expand_grid
 
     cfg = dict(cfg)
-    print("  CBS collision framework (a sweep like option 5). Each experiment learns so that CBS")
-    print("  resolves fewer conflicts (the loss), with the paper's black-box gradient: values go")
-    print("  up where CBS had to resolve collisions. Every epoch it plots CBS's conflicts, its")
-    print("  planning time, and the plan's cost on the original graph. Several values separated")
-    print("  by commas: all tried.")
-    print("    model: edge     = one learned cost per edge; CBS plans on the costs")
-    print("           cell     = a learned heat map; CBS plans on the costs")
-    print("           homotopy = which side agents pass each obstacle; CBS plans on the costs")
-    print("           (these three: epoch 0 = unit costs = optimal CBS)")
-    print("           cat      = a learned conflict-avoidance table: one value per cell and exit")
-    print("                      (N/E/S/W/wait). Optimal CBS with the CAT tie-break: among equally")
-    print("                      short paths, fewest conflicts first, then the lowest table total.")
-    print("                      Plans stay optimal (epoch 0 = all equal = plain CBS + CAT)")
+    print("  CBS collision framework. Several values separated by commas: all tried.")
+    print("    models: edge, cell, homotopy (CBS plans on the costs), cat (learned CAT, optimal CBS)")
     if not _expert_available(cfg):
         return
     chosen = _ask_targets(cfg, n)
@@ -542,8 +498,7 @@ def menu_cbs_collision(cfg, n, info):
         "epochs": _ask_values("  epochs", cfg["epochs"], int),
         "batch_size": _ask_values("  batch size", cfg["batch_size"], int),
         "lr": _ask_values("  learning rate", cfg["lr"], float),
-        "lam": _ask_values("  lambda (how much a resolved conflict raises an edge's cost in "
-                           "the perturbed solve)", cfg["lam"], float),
+        "lam": _ask_values("  lambda", cfg["lam"], float),
         "cbs_time_limit": _ask_values("  CBS time limit per solve, seconds",
                                       cfg.get("cbs_time_limit", 60), float),
         "w_min": _ask_values("  w_min", cfg["w_min"], float),
@@ -559,7 +514,7 @@ def menu_cbs_collision(cfg, n, info):
         min(10, info["test"] or cfg["num_test"]), int)
     workers = ask("  Parallel workers", default_workers(), int)
     print(f"\n  {len(expand_grid(grid_values))} experiment(s) x {len(targets)} map(s); each "
-          "training step solves every scenario twice with CBS, so keep the agent count small.")
+          "training step runs CBS twice per scenario.")
     if not ask_yes("  Start?", True):
         return
     root, _ = run_collision_sweep(cfg, n, grid_values, test_count, workers=workers, maps=maps,
@@ -616,13 +571,7 @@ def menu_pipeline(cfg, n, info):
     from mapf_nco.pipeline import DEFAULTS, run_pipeline
     from mapf_nco.sweep import expand_grid
 
-    print("  Potentials for CBS, a sweep like option 5. Each experiment:")
-    print("    1. new random scenarios (no expert needed)")
-    print("    2. learns the potential / collision strengths by searching on PP's delay")
-    print("    3. tests PP: plain vs learned costs (delay)")
-    print("    4. tests CBS: plain, + conflict-avoidance table, + learned costs as tie-breaker,")
-    print("       and planning on the learned costs (solved, search nodes, time)")
-    print("  with all the plots. Give several values separated by commas to compare them.")
+    print("  Potentials for CBS. Several values separated by commas: all tried.")
     cfg = dict(cfg)
     d = lambda k: cfg.get(k, DEFAULTS[k])  # noqa: E731
     grid_values = {
@@ -664,15 +613,14 @@ def interactive(config_path):
     while True:
         info = status(cfg, n)
         print("""
-  New here? Choose 5 (Sweep): pick what to run; it generates, trains and tests in one go.
+  New here? Choose 5.
 
-  1) Generate scenarios + EECBS, CBS and PP plans
-  2) Experiment: train a model (Edge / Potential / Potential+Edge / Collision / Cell /
-     Homotopy; choose settings)
-  3) Test: saved test scenarios, or new random scenarios (comparison plots)
+  1) Generate data
+  2) Experiment: train one model
+  3) Test
   4) Change number of agents
-  5) Sweep (all kinds of runs): generate + queue of experiments + tests
-  6) Clear outputs (models, plots, results; generated data is kept)
+  5) Sweep: everything in one go
+  6) Clear outputs
   0) Quit""")
         c = ask("Choose", None, int, [0, 1, 2, 3, 4, 5, 6])
         try:

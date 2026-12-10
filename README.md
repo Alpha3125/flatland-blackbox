@@ -93,15 +93,14 @@ python main.py          # settings from configs/paper.json
 ```
 
 ```
-  New here? Choose 5 (Sweep): pick what to run; it generates, trains and tests in one go.
+  New here? Choose 5.
 
-  1) Generate scenarios + EECBS, CBS and PP plans
-  2) Experiment: train a model (Edge / Potential / Potential+Edge / Collision / Cell /
-     Homotopy; choose settings)
-  3) Test: saved test scenarios, or new random scenarios (comparison plots)
+  1) Generate data
+  2) Experiment: train one model
+  3) Test
   4) Change number of agents
-  5) Sweep (all kinds of runs): generate + queue of experiments + tests
-  6) Clear outputs (models, plots, results; generated data is kept)
+  5) Sweep: everything in one go
+  6) Clear outputs
   0) Quit
 ```
 
